@@ -32,6 +32,7 @@ const CreditsFooter = () => (
 const SPIN_MS = 1600;
 const SETTLE_MS = 1650;
 const LAND_MS = 950;
+const STEAL_MS = 2500; // room for the heist animation
 const NOMOVE_MS = 2300;
 const BOT_THINK_MS = 900;
 
@@ -64,7 +65,7 @@ const App: React.FC = () => {
     switch (phase) {
       case 'SPINNING': after(SPIN_MS, () => dispatch({ type: 'SETTLE' })); break;
       case 'SETTLING': after(SETTLE_MS, () => dispatch({ type: 'RESOLVE' })); break;
-      case 'LANDED': after(LAND_MS, () => dispatch({ type: 'NEXT_TURN' })); break;
+      case 'LANDED': after(state.steal ? STEAL_MS : LAND_MS, () => dispatch({ type: 'NEXT_TURN' })); break;
       case 'IDLE':
         if (player?.isBot) {
           // Bots buy the winning letter when standing at the menorah's gate
@@ -93,7 +94,8 @@ const App: React.FC = () => {
     if (phase === 'LANDED') {
       sound.step();
       const e = state.event;
-      if (e && e.id !== lastEvent.current && e.tone === 'good') setTimeout(() => (state.extraTurn ? sound.bonus() : sound.coin()), 120);
+      if (state.steal) sound.steal();
+      else if (e && e.id !== lastEvent.current && e.tone === 'good') setTimeout(() => (state.extraTurn ? sound.bonus() : sound.coin()), 120);
     }
     lastEvent.current = state.event?.id;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,6 +169,7 @@ const App: React.FC = () => {
                   currentPlayerId={player?.id ?? -1}
                   validNextNodes={state.validNextNodes}
                   choosing={phase === 'CHOOSE' && !player?.isBot}
+                  steal={phase === 'LANDED' ? state.steal : null}
                   onNodeClick={id => dispatch({ type: 'MOVE', nodeId: id })}
                 />
               </div>

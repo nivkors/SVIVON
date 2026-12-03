@@ -28,6 +28,7 @@ export const INITIAL_STATE: GameState = {
   event: null,
   round: 1,
   turn: 0,
+  steal: null,
 };
 
 let eventId = 0;
@@ -210,6 +211,7 @@ export const reducer = (state: GameState, action: Action): GameState => {
         players,
         validNextNodes: [],
         extraTurn,
+        steal: victims.length ? { id: ++eventId, thiefId: mover.id, victimIds: victims.map(v => v.id), nodeId: target.id } : null,
         event: notes.length ? ev(emoji, `${mover.name} ${notes.join(' · ')}`, tone) : state.event,
       };
     }
@@ -226,6 +228,7 @@ export const reducer = (state: GameState, action: Action): GameState => {
         lastSpinResult: null,
         validNextNodes: [],
         extraTurn: false,
+        steal: null,
         turn: state.turn + 1,
         event: sameAgain ? ev('🍩', `${next.name} – עוד תור!`, 'good') : state.event,
       };

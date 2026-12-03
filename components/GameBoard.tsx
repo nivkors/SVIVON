@@ -1,6 +1,7 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { GameNode, Player } from '../types';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { motion, useAnimationControls } from 'framer-motion';
+import { GameNode, Player, StealInfo } from '../types';
+import StealFx from './StealFx';
 import { PLAYER_COLORS, BONUS_INFO } from '../constants';
 import Menorah from './Menorah';
 
@@ -11,6 +12,7 @@ interface GameBoardProps {
   validNextNodes: number[];
   choosing: boolean;
   onNodeClick: (nodeId: number) => void;
+  steal: StealInfo | null;
 }
 
 const useSize = () => {
@@ -25,7 +27,7 @@ const useSize = () => {
   return [ref, size] as const;
 };
 
-const GameBoard: React.FC<GameBoardProps> = ({ maze, players, currentPlayerId, validNextNodes, choosing, onNodeClick }) => {
+const GameBoard: React.FC<GameBoardProps> = ({ maze, players, currentPlayerId, validNextNodes, choosing, onNodeClick, steal }) => {
   const [ref, { w, h }] = useSize();
   // Phones in portrait keep the vertical layout even when the board area is squat
   const portrait = h > w * 0.8;
@@ -52,11 +54,27 @@ const GameBoard: React.FC<GameBoardProps> = ({ maze, players, currentPlayerId, v
         : { x: pad + ((100 - n.x) / 100) * iw, y: pad + (n.y / 100) * ih };
   }, [w, h, pad, portrait]);
 
+  // Where a player's token sits (tokens sharing a tile fan out in a circle)
+  const tokenCenter = (pl: Player) => {
+    const p = pos(maze[pl.currentNodeId]);
+    const here = players.filter(o => o.currentNodeId === pl.currentNodeId);
+    if (here.length === 1) return { x: p.x, y: p.y - nodeSize * 0.42 };
+    const idx = here.findIndex(o => o.id === pl.id);
+    const angle = (idx / here.length) * Math.PI * 2 - Math.PI / 2;
+    return { x: p.x + Math.cos(angle) * nodeSize * 0.38, y: p.y + Math.sin(angle) * nodeSize * 0.38 };
+  };
+
+  // Board shake on a heist
+  const shake = useAnimationControls();
+  useEffect(() => {
+    if (steal) shake.start({ x: [0, -12, 11, -8, 7, -4, 2, 0], y: [0, 5, -4, 3, -2, 0], transition: { delay: 0.4, duration: 0.55 } });
+  }, [steal?.id]);
+
   const current = players.find(p => p.id === currentPlayerId);
   const validSet = new Set(validNextNodes);
 
   return (
-    <div ref={ref} className="relative w-full h-full">
+    <motion.div ref={ref} animate={shake} className="relative w-full h-full">
       {w > 0 && (
         <>
           <svg className="absolute inset-0 pointer-events-none" width={w} height={h}>
@@ -149,39 +167,64 @@ const GameBoard: React.FC<GameBoardProps> = ({ maze, players, currentPlayerId, v
 
           {/* Player tokens (animated between tiles) */}
           {players.map(pl => {
-            const n = maze[pl.currentNodeId];
-            const here = players.filter(o => o.currentNodeId === pl.currentNodeId);
-            const idx = here.findIndex(o => o.id === pl.id);
             const tok = nodeSize * 0.46;
-            const p = pos(n);
-            const angle = here.length > 1 ? (idx / here.length) * Math.PI * 2 - Math.PI / 2 : 0;
-            const r = here.length > 1 ? nodeSize * 0.38 : 0;
-            const ox = Math.cos(angle) * r;
-            const oy = Math.sin(angle) * r - (here.length > 1 ? 0 : nodeSize * 0.42);
+            const c = tokenCenter(pl);
             const color = PLAYER_COLORS[pl.colorIndex];
             const isCurrent = pl.id === currentPlayerId;
+            const robbed = !!steal && steal.victimIds.includes(pl.id);
             return (
               <motion.div
                 key={`pl-${pl.id}`}
                 className="absolute pointer-events-none z-20"
                 initial={false}
-                animate={{ left: p.x + ox - tok / 2, top: p.y + oy - tok / 2, scale: isCurrent ? 1.15 : 0.9 }}
+                animate={{ left: c.x - tok / 2, top: c.y - tok / 2, scale: isCurrent ? 1.15 : 0.9 }}
                 transition={{ type: 'spring', stiffness: 170, damping: 17 }}
                 style={{ width: tok, height: tok }}
               >
                 {isCurrent && <span className="absolute inset-0 rounded-full animate-ping" style={{ background: color.glow }} />}
-                <div
+                <motion.div
+                  key={robbed ? `hit-${steal!.id}` : 'idle'}
                   className={`relative w-full h-full rounded-full bg-gradient-to-br ${color.grad} grid place-items-center font-bold text-white ring-2 ring-white/90`}
                   style={{ fontSize: tok * 0.48, boxShadow: `0 4px 14px ${color.glow}` }}
+                  initial={false}
+                  animate={robbed ? { x: [0, -10, 9, -7, 5, 0], rotate: [0, -25, 20, -12, 6, 0], scale: [1, 0.75, 1.1, 1], filter: ['brightness(1)', 'brightness(2) saturate(0)', 'brightness(1)'] } : {}}
+                  transition={{ delay: 0.42, duration: 0.6 }}
                 >
                   {pl.isBot ? '🤖' : pl.name.charAt(0)}
-                </div>
+                  {robbed && (
+                    <motion.span
+                      className="absolute inset-0 rounded-full ring-4 ring-rose-500"
+                      initial={{ opacity: 0, scale: 1 }}
+                      animate={{ opacity: [0, 1, 0], scale: [1, 1.6, 2] }}
+                      transition={{ delay: 0.45, duration: 0.6 }}
+                    />
+                  )}
+                  {robbed && <motion.span className="absolute -top-3 text-base" initial={{ opacity: 0, y: 4 }} animate={{ opacity: [0, 1, 1, 0], y: -6 }} transition={{ delay: 0.5, duration: 1.4 }}>😵</motion.span>}
+                </motion.div>
               </motion.div>
             );
           })}
+
+          {steal && (() => {
+            const thief = players.find(p => p.id === steal.thiefId)!;
+            const victims = players.filter(p => steal.victimIds.includes(p.id));
+            return (
+              <StealFx
+                key={steal.id}
+                node={pos(maze[steal.nodeId])}
+                thief={tokenCenter(thief)}
+                victims={victims.map(tokenCenter)}
+                thiefColor={PLAYER_COLORS[thief.colorIndex].hex}
+                nodeSize={nodeSize}
+                boardW={w}
+                thiefName={thief.name}
+                victimNames={victims.map(v => v.name)}
+              />
+            );
+          })()}
         </>
       )}
-    </div>
+    </motion.div>
   );
 };
 

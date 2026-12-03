@@ -49,6 +49,17 @@ export const sound = {
     tone(587, 0, 0.12, 'triangle', 0.09);
     tone(880, 0.1, 0.22, 'triangle', 0.09);
   },
+  steal() {
+    if (muted) return;
+    tone(140, 0.4, 0.3, 'sine', 0.3, 45); // impact
+    tone(90, 0.42, 0.25, 'square', 0.05, 40);
+    tone(300, 0.62, 0.55, 'triangle', 0.07, 1400); // whoosh as the coin flies
+    tone(1319, 1.42, 0.1, 'square', 0.06); // clink
+    tone(1760, 1.5, 0.3, 'square', 0.06);
+    [1047, 1319, 1568].forEach((f, i) => tone(f, 1.6 + i * 0.06, 0.15, 'triangle', 0.06));
+    setTimeout(() => vibrate([60, 40, 30]), 400);
+    setTimeout(() => vibrate(25), 1420);
+  },
   click() {
     if (!muted) tone(660, 0, 0.06, 'triangle', 0.08);
   },

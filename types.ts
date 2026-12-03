@@ -43,6 +43,13 @@ export interface GameEvent {
   tone: 'good' | 'bad' | 'info';
 }
 
+export interface StealInfo {
+  id: number;
+  thiefId: number;
+  victimIds: number[];
+  nodeId: number;
+}
+
 export interface GameState {
   phase: Phase;
   difficulty: Difficulty;
@@ -56,5 +63,6 @@ export interface GameState {
   winner: Player | null;
   event: GameEvent | null;
   round: number;
-  turn: number; // increments every time a turn starts (incl. extra turns)
+  turn: number;
+  steal: StealInfo | null; // set on the move that robbed rivals, drives the heist animation // increments every time a turn starts (incl. extra turns)
 }
