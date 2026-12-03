@@ -1,5 +1,5 @@
 import { GameState, GameNode, DreidelLetter, Difficulty, InputMethod, PlayerConfig, Player, GameEvent } from './types';
-import { generateMaze, distancesToEnd, REROLL_COST, BONUS_INFO } from './constants';
+import { generateMaze, distancesToEnd, REROLL_COST, PICK_COST, BONUS_INFO } from './constants';
 
 export type Action =
   | { type: 'START'; players: PlayerConfig[]; difficulty: Difficulty; inputMethod: InputMethod }
@@ -10,6 +10,7 @@ export type Action =
   | { type: 'MANUAL'; result: DreidelLetter }
   | { type: 'MOVE'; nodeId: number }
   | { type: 'REROLL' }
+  | { type: 'BUY_LETTER'; letter: DreidelLetter }
   | { type: 'NEXT_TURN' }
   | { type: 'RESET' };
 
@@ -134,7 +135,7 @@ export const reducer = (state: GameState, action: Action): GameState => {
 
     case 'REROLL': {
       const p = state.players[state.currentPlayerIndex];
-      if (state.phase !== 'NOMOVE' || p.coins < REROLL_COST) return state;
+      if ((state.phase !== 'NOMOVE' && state.phase !== 'CHOOSE') || p.coins < REROLL_COST) return state;
       return {
         ...state,
         phase: 'IDLE',
@@ -143,6 +144,14 @@ export const reducer = (state: GameState, action: Action): GameState => {
         players: state.players.map(pl => (pl.id === p.id ? { ...pl, coins: pl.coins - REROLL_COST } : pl)),
         event: ev('🔄', `${p.name} שילם/ה ${REROLL_COST} מטבעות על סיבוב חוזר`),
       };
+    }
+
+    case 'BUY_LETTER': {
+      const p = state.players[state.currentPlayerIndex];
+      if (state.phase !== 'IDLE' || p.coins < PICK_COST) return state;
+      const paid = { ...state, players: state.players.map(pl => (pl.id === p.id ? { ...pl, coins: pl.coins - PICK_COST } : pl)) };
+      const resolved = resolveSpin(paid, action.letter);
+      return { ...resolved, event: ev('🪄', `${p.name} קנה/תה את האות ${action.letter} ב־${PICK_COST} מטבעות`, 'good') };
     }
 
     case 'MOVE': {
@@ -184,6 +193,9 @@ export const reducer = (state: GameState, action: Action): GameState => {
         emoji = '💥'; tone = 'good';
         notes.push(`חטף/ה מטבע מ${victims.map(v => v.name).join(' ומ')}`);
       }
+
+      if (mover.coins < PICK_COST && coins >= PICK_COST) notes.push(`יש ${coins}🪙 – אפשר לקנות אות!`);
+      else if (mover.coins < REROLL_COST && coins >= REROLL_COST) notes.push(`יש ${coins}🪙 – אפשר לקנות סיבוב חוזר`);
 
       const players = state.players.map(p => {
         if (p.id === mover.id) return { ...p, currentNodeId: target.id, coins, moves: p.moves + 1 };

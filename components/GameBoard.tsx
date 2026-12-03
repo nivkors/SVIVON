@@ -27,7 +27,8 @@ const useSize = () => {
 
 const GameBoard: React.FC<GameBoardProps> = ({ maze, players, currentPlayerId, validNextNodes, choosing, onNodeClick }) => {
   const [ref, { w, h }] = useSize();
-  const portrait = h > w * 1.05;
+  // Phones in portrait keep the vertical layout even when the board area is squat
+  const portrait = h > w * 0.8;
 
   const longSide = portrait ? h : w;
   const shortSide = portrait ? w : h;

@@ -2,7 +2,7 @@ import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Home, Volume2, VolumeX } from 'lucide-react';
 import { Difficulty, InputMethod, PlayerConfig } from './types';
-import { reducer, INITIAL_STATE, randomLetter, pickBotMove } from './game';
+import { reducer, INITIAL_STATE, randomLetter, pickBotMove, isNearEnd } from './game';
 import { sound } from './sound';
 import GameSetup from './components/GameSetup';
 import GameBoard from './components/GameBoard';
@@ -10,7 +10,7 @@ import ControlDock from './components/ControlDock';
 import PlayerBar from './components/PlayerBar';
 import WinScreen from './components/WinScreen';
 import TurnBanner from './components/TurnBanner';
-import { PLAYER_COLORS } from './constants';
+import { PLAYER_COLORS, PICK_COST } from './constants';
 
 const WhatsAppIcon = () => (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" className="text-[#25D366]">
@@ -66,7 +66,11 @@ const App: React.FC = () => {
       case 'SETTLING': after(SETTLE_MS, () => dispatch({ type: 'RESOLVE' })); break;
       case 'LANDED': after(LAND_MS, () => dispatch({ type: 'NEXT_TURN' })); break;
       case 'IDLE':
-        if (player?.isBot) after(BOT_THINK_MS + 900, () => dispatch({ type: 'SPIN', result: randomLetter() }));
+        if (player?.isBot) {
+          // Bots buy the winning letter when standing at the menorah's gate
+          const buy = player.coins >= PICK_COST && isNearEnd(state.maze, player.currentNodeId);
+          after(BOT_THINK_MS + 900, () => dispatch(buy ? { type: 'BUY_LETTER', letter: 'ה' } : { type: 'SPIN', result: randomLetter() }));
+        }
         break;
       case 'CHOOSE':
         if (player?.isBot) after(BOT_THINK_MS, () => dispatch({ type: 'MOVE', nodeId: pickBotMove(state) }));
@@ -174,7 +178,8 @@ const App: React.FC = () => {
                   state={state}
                   onSpin={() => dispatch({ type: 'SPIN', result: randomLetter() })}
                   onManual={l => dispatch({ type: 'MANUAL', result: l })}
-                  onReroll={() => { sound.click(); dispatch({ type: 'REROLL' }); }}
+                  onReroll={() => { sound.coin(); dispatch({ type: 'REROLL' }); }}
+                  onBuy={l => { sound.bonus(); dispatch({ type: 'BUY_LETTER', letter: l }); }}
                   onSkip={() => dispatch({ type: 'NEXT_TURN' })}
                 />
               )}

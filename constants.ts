@@ -9,7 +9,9 @@ export const PLAYER_COLORS = [
 
 export const BOT_NAMES = ['סביבוט', 'רובו-מכבי', 'בוט-סופגן', 'שמשוט'];
 
-export const REROLL_COST = 2;
+// What coins buy
+export const REROLL_COST = 2; // spin again after seeing the result
+export const PICK_COST = 5; // choose the letter instead of spinning
 
 export const BONUS_INFO: Record<Exclude<Bonus, null>, { emoji: string; label: string }> = {
   GELT: { emoji: '🪙', label: 'דמי חנוכה: +1 מטבע' },

@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { RotateCw, SkipForward, RefreshCcw, Bot } from 'lucide-react';
+import { RotateCw, SkipForward, RefreshCcw, Bot, Wand2, X } from 'lucide-react';
 import { GameState, DREIDEL_LETTERS, DreidelLetter } from '../types';
-import { PLAYER_COLORS, REROLL_COST } from '../constants';
+import { PLAYER_COLORS, REROLL_COST, PICK_COST } from '../constants';
 import { isNearEnd } from '../game';
 import Dreidel from './Dreidel';
 
@@ -12,21 +12,27 @@ interface Props {
   onManual: (l: DreidelLetter) => void;
   onReroll: () => void;
   onSkip: () => void;
+  onBuy: (l: DreidelLetter) => void;
 }
 
-const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSkip }) => {
+const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSkip, onBuy }) => {
   const { phase, players, currentPlayerIndex, event, maze, inputMethod, lastSpinResult } = state;
   const player = players[currentPlayerIndex];
   const color = PLAYER_COLORS[player.colorIndex];
   const physical = inputMethod === 'PHYSICAL' && !player.isBot;
   const nearEnd = isNearEnd(maze, player.currentNodeId);
-  const canReroll = phase === 'NOMOVE' && player.coins >= REROLL_COST && !player.isBot;
+  const human = !player.isBot;
+  const canReroll = (phase === 'NOMOVE' || phase === 'CHOOSE') && player.coins >= REROLL_COST && human;
+  const canPick = phase === 'IDLE' && player.coins >= PICK_COST && human;
+  const [picking, setPicking] = useState(false);
+  useEffect(() => setPicking(false), [state.turn, phase]);
 
   let hint = '';
   if (phase === 'IDLE') hint = player.isBot ? 'המחשב חושב...' : physical ? 'סובבו סביבון אמיתי ובחרו מה יצא' : 'לחצו לסובב!';
   else if (phase === 'SPINNING' || phase === 'SETTLING') hint = 'הסביבון מסתובב...';
   else if (phase === 'CHOOSE') hint = player.isBot ? 'המחשב בוחר...' : 'בחרו משבצת זוהרת';
-  else if (phase === 'NOMOVE') hint = canReroll ? 'לנסות שוב תמורת מטבעות?' : 'התור עובר...';
+  else if (phase === 'NOMOVE') hint = canReroll ? `אפשר לקנות סיבוב חוזר ב־${REROLL_COST}🪙 או לדלג` : 'התור עובר...';
+  if (picking) hint = nearEnd ? 'ה׳ או פ׳ = נכנסים לחנוכייה!' : 'בחרו את האות שתרצו';
 
   return (
     <motion.div
@@ -51,6 +57,15 @@ const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSki
           <span className="text-white/70 text-base md:text-lg font-bold">התור של </span>
           <span style={{ color: color.hex, textShadow: `0 0 18px ${color.glow}` }}>{player.name}</span>
         </div>
+        <motion.div
+          key={player.coins}
+          initial={{ scale: 1.4 }}
+          animate={{ scale: 1 }}
+          className="ms-auto shrink-0 flex items-center gap-1 rounded-full bg-amber-400/15 ring-1 ring-amber-300/50 px-3 py-1 text-amber-200 font-black"
+          title="המטבעות שלך"
+        >
+          🪙 <span className="tabular-nums">{player.coins}</span>
+        </motion.div>
       </motion.div>
 
       <div className="flex items-center gap-3 md:gap-5">
@@ -102,44 +117,59 @@ const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSki
           </div>
 
           <div className="flex items-center gap-2 min-h-[3rem]">
-            {phase === 'IDLE' && !player.isBot && !physical && (
-              <motion.button
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={onSpin}
-                className="btn-primary flex-1 py-3 text-lg min-w-0"
-                style={{ background: `linear-gradient(180deg, #fff 0%, ${color.hex} 60%)`, boxShadow: `0 10px 30px -8px ${color.glow}, inset 0 -3px 0 rgba(0,0,0,.25)` }}
-              >
-                <RotateCw size={20} className="shrink-0" />
-                <span className="truncate">{player.name}, סובב/י!</span>
-              </motion.button>
-            )}
-
-            {phase === 'IDLE' && physical && (
-              <div className="grid grid-cols-4 gap-2 flex-1">
-                {DREIDEL_LETTERS.map(l => (
-                  <motion.button
-                    key={l}
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => onManual(l)}
-                    className="h-12 rounded-2xl bg-gradient-to-b from-violet-500/40 to-indigo-900/60 ring-1 ring-amber-300/50 font-display text-2xl font-black text-amber-200 hover:ring-amber-300"
-                  >
-                    {l}
-                  </motion.button>
-                ))}
-              </div>
-            )}
-
-            {phase === 'NOMOVE' && !player.isBot && (
+            {picking ? (
               <>
-                {canReroll && (
-                  <motion.button initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} whileTap={{ scale: 0.95 }} onClick={onReroll} className="btn-primary flex-1 py-3">
-                    <RefreshCcw size={18} />
-                    סיבוב חוזר · {REROLL_COST}🪙
+                <div className="grid grid-cols-4 gap-2 flex-1">
+                  {DREIDEL_LETTERS.map(l => {
+                    const wins = nearEnd && (l === 'ה' || l === 'פ');
+                    return (
+                      <motion.button
+                        key={l}
+                        whileTap={{ scale: 0.9 }}
+                        onClick={() => onBuy(l)}
+                        className={`h-12 rounded-2xl font-display text-2xl font-black ring-2 ${wins ? 'bg-amber-300 text-slate-950 ring-amber-100 shadow-[0_0_20px_rgba(251,191,36,.6)]' : 'bg-violet-600/40 text-amber-200 ring-amber-300/50'}`}
+                      >
+                        {l}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+                <button onClick={() => setPicking(false)} className="btn-ghost w-12 h-12 shrink-0" title="ביטול">
+                  <X size={18} />
+                </button>
+              </>
+            ) : (
+              <>
+                {phase === 'IDLE' && human && !physical && (
+                  <motion.button
+                    initial={{ scale: 0.9, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={onSpin}
+                    className="btn-primary flex-1 py-3 text-lg min-w-0"
+                    style={{ background: `linear-gradient(180deg, #fff 0%, ${color.hex} 60%)`, boxShadow: `0 10px 30px -8px ${color.glow}, inset 0 -3px 0 rgba(0,0,0,.25)` }}
+                  >
+                    <RotateCw size={20} className="shrink-0" />
+                    <span className="truncate">{player.name}, סובב/י!</span>
                   </motion.button>
                 )}
-                {canReroll && (
+
+                {phase === 'IDLE' && physical && (
+                  <div className="grid grid-cols-4 gap-2 flex-1">
+                    {DREIDEL_LETTERS.map(l => (
+                      <motion.button
+                        key={l}
+                        whileTap={{ scale: 0.9 }}
+                        onClick={() => onManual(l)}
+                        className="h-12 rounded-2xl bg-gradient-to-b from-violet-500/40 to-indigo-900/60 ring-1 ring-amber-300/50 font-display text-2xl font-black text-amber-200 hover:ring-amber-300"
+                      >
+                        {l}
+                      </motion.button>
+                    ))}
+                  </div>
+                )}
+
+                {phase === 'NOMOVE' && canReroll && (
                   <button onClick={onSkip} className="btn-ghost px-4 py-3">
                     <SkipForward size={18} />
                     דלג
@@ -148,9 +178,76 @@ const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSki
               </>
             )}
           </div>
+
         </div>
       </div>
+
+      {/* Coin shop – always visible to humans so it's obvious what coins are for */}
+      {human && !picking && (phase === 'IDLE' || phase === 'CHOOSE' || phase === 'NOMOVE') && (
+        <div className="grid grid-cols-2 gap-2 mt-2.5">
+          <CoinAction
+            icon={<RefreshCcw size={15} />}
+            label="סיבוב חוזר"
+            cost={REROLL_COST}
+            coins={player.coins}
+            enabled={canReroll}
+            when={phase === 'IDLE' ? 'אחרי הסיבוב' : undefined}
+            onClick={onReroll}
+          />
+          <CoinAction
+            icon={<Wand2 size={15} />}
+            label={nearEnd ? 'לקנות ה׳ ולנצח' : 'לבחור אות'}
+            cost={PICK_COST}
+            coins={player.coins}
+            enabled={canPick}
+            highlight={canPick && nearEnd}
+            when={phase !== 'IDLE' ? 'לפני הסיבוב' : undefined}
+            onClick={() => setPicking(true)}
+          />
+        </div>
+      )}
     </motion.div>
+  );
+};
+
+interface CoinActionProps {
+  icon: React.ReactNode;
+  label: string;
+  cost: number;
+  coins: number;
+  enabled: boolean;
+  highlight?: boolean;
+  when?: string; // shown when the action exists but not in this phase
+  onClick: () => void;
+}
+
+const CoinAction: React.FC<CoinActionProps> = ({ icon, label, cost, coins, enabled, highlight, when, onClick }) => {
+  const missing = cost - coins;
+  const sub = enabled ? 'לחצו לקנות' : when ? when : missing > 0 ? `חסרים ${missing}` : '';
+  return (
+    <motion.button
+      whileTap={enabled ? { scale: 0.95 } : undefined}
+      disabled={!enabled}
+      onClick={onClick}
+      animate={highlight ? { scale: [1, 1.04, 1] } : { scale: 1 }}
+      transition={highlight ? { duration: 1, repeat: Infinity } : undefined}
+      className={`flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-right transition ${
+        enabled
+          ? highlight
+            ? 'bg-amber-300 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,.55)]'
+            : 'bg-amber-400/20 text-amber-100 ring-1 ring-amber-300/60 hover:bg-amber-400/30'
+          : 'bg-white/[.04] text-slate-400 ring-1 ring-white/10'
+      }`}
+    >
+      <span className="shrink-0 opacity-80">{icon}</span>
+      <span className="flex-1 min-w-0 leading-tight">
+        <span className="block text-[13px] font-bold truncate">{label}</span>
+        <span className={`block text-[11px] truncate ${enabled ? 'opacity-80' : 'text-slate-500'}`}>{sub}</span>
+      </span>
+      <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-black ${enabled ? (highlight ? 'bg-slate-950/15' : 'bg-amber-300/25') : 'bg-white/5 text-slate-500'}`}>
+        {cost}🪙
+      </span>
+    </motion.button>
   );
 };
 

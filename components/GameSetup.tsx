@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Bot, User, ChevronDown } from 'lucide-react';
-import { PLAYER_COLORS, BOT_NAMES, BONUS_INFO, REROLL_COST } from '../constants';
+import { PLAYER_COLORS, BOT_NAMES, BONUS_INFO, REROLL_COST, PICK_COST } from '../constants';
 import { Difficulty, InputMethod, PlayerConfig } from '../types';
 import Dreidel from './Dreidel';
 import { sound } from '../sound';
@@ -105,7 +105,9 @@ const GameSetup: React.FC<GameSetupProps> = ({ onStart }) => {
               <li>{BONUS_INFO.JAR.emoji} {BONUS_INFO.JAR.label}</li>
               <li>{BONUS_INFO.SUFGANIYA.emoji} {BONUS_INFO.SUFGANIYA.label}</li>
               <li>💥 נוחתים על יריב? חוטפים ממנו מטבע.</li>
-              <li>🔄 תקועים? {REROLL_COST} מטבעות = סיבוב חוזר.</li>
+              <li className="pt-1 font-bold text-amber-200">💰 מה קונים במטבעות?</li>
+              <li>🔄 {REROLL_COST}🪙 – סיבוב חוזר: לא אהבתם את האות? מסובבים שוב.</li>
+              <li>🪄 {PICK_COST}🪙 – בוחרים אות בלי לסובב (ליד החנוכייה = ה׳ וניצחון!).</li>
             </motion.ul>
           )}
         </AnimatePresence>
