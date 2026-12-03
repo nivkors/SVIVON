@@ -6,34 +6,54 @@ export type Difficulty = 'EASY' | 'MEDIUM' | 'HARD';
 
 export type InputMethod = 'DIGITAL' | 'PHYSICAL';
 
+// Special tiles that make a node worth landing on
+export type Bonus = 'GELT' | 'SUFGANIYA' | 'JAR' | null;
+
 export interface GameNode {
   id: number;
   letter: DreidelLetter | 'START' | 'END';
-  x: number; // Percentage 0-100
-  y: number; // Percentage 0-100
-  connections: number[]; // IDs of connected nodes
+  x: number; // progress 0-100 (start → end)
+  y: number; // lateral 0-100
+  connections: number[];
+  bonus: Bonus;
 }
 
 export interface Player {
   id: number;
   name: string;
-  color: string;
-  avatarColor: string;
+  colorIndex: number;
+  isBot: boolean;
   currentNodeId: number;
+  coins: number;
+  moves: number;
 }
 
-export type GameStatus = 'SETUP' | 'PLAYING' | 'FINISHED';
+export interface PlayerConfig {
+  name: string;
+  isBot: boolean;
+}
+
+// SETUP → IDLE → SPINNING → SETTLING → CHOOSE | NOMOVE → LANDED → IDLE(next) ... → FINISHED
+export type Phase = 'SETUP' | 'IDLE' | 'SPINNING' | 'SETTLING' | 'CHOOSE' | 'NOMOVE' | 'LANDED' | 'FINISHED';
+
+export interface GameEvent {
+  id: number;
+  emoji: string;
+  text: string;
+  tone: 'good' | 'bad' | 'info';
+}
 
 export interface GameState {
-  status: GameStatus;
+  phase: Phase;
   difficulty: Difficulty;
   inputMethod: InputMethod;
   players: Player[];
   currentPlayerIndex: number;
   maze: GameNode[];
   lastSpinResult: DreidelLetter | null;
-  isSpinning: boolean;
+  validNextNodes: number[];
+  extraTurn: boolean;
   winner: Player | null;
-  turnMessage: string;
-  validNextNodes: number[]; // IDs of nodes the player can move to
+  event: GameEvent | null;
+  round: number;
 }

@@ -1,20 +1,20 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# 🕎 מבוך הסביבונים
 
-# Run and deploy your AI Studio app
+משחק חנוכה משפחתי: סובבו את הסביבון, דלגו בין האותיות, אספו דמי חנוכה – והראשון שמגיע לחנוכייה מנצח.
 
-This contains everything you need to run your app locally.
+## חוקים
+- סובבו וזוזו למשבצת שכנה עם האות שיצאה.
+- **ג׳** היא ג׳וקר – אפשר לזוז לכל משבצת שכנה.
+- לחנוכייה נכנסים רק עם **ה׳** או **פ׳**.
+- 🪙 דמי חנוכה: +1 מטבע · 🏺 פך שמן: +3 מטבעות (פעם אחת) · 🍩 סופגנייה: תור נוסף.
+- נוחתים על יריב? חוטפים ממנו מטבע.
+- תקועים? 2 מטבעות = סיבוב חוזר.
+- אפשר לשחק נגד המחשב 🤖, או עם סביבון אמיתי.
 
-View your app in AI Studio: https://ai.studio/apps/drive/1qTDj4e5nf6vaj6mbirhSOD7MgXhP0ZNa
-
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## פיתוח
+```bash
+npm install
+npm run dev
+npm run build   # → build/
+```
+React + Vite + Tailwind v4 + Framer Motion.

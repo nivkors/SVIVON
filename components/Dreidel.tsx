@@ -1,213 +1,150 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { DreidelLetter } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { DreidelLetter } from '../types';
 
 interface DreidelProps {
   spinning: boolean;
   result: DreidelLetter | null;
+  size?: number;
+  idle?: boolean;
+  showcase?: boolean; // slow continuous twirl for the home screen
 }
 
-const Dreidel: React.FC<DreidelProps> = ({ spinning, result }) => {
-  const [rotationY, setRotationY] = useState(0);
-  const absoluteRotationRef = useRef(0);
+const FACES: { letter: DreidelLetter; angle: number }[] = [
+  { letter: 'נ', angle: 0 },
+  { letter: 'ג', angle: 90 },
+  { letter: 'ה', angle: 180 },
+  { letter: 'פ', angle: 270 },
+];
 
-  // --- Constants for Geometry ---
-  const SIZE = 60; // Reduced width of the cube face
-  const HALF = SIZE / 2;
-  const PYRAMID_HEIGHT = 45; 
-  // Calculate angle for pyramid faces to meet at center
-  // tan(angle) = height / radius(HALF)
-  // angle from bottom plane = atan(PYRAMID_HEIGHT / HALF)
-  // rotationX needed = 90 - angle (roughly 35deg inward tilt)
-  // Actually, simpler visual tweak: ~35 deg works for these proportions
-  const TILT_ANGLE = 35; 
-  const TRIANGLE_HEIGHT = Math.sqrt(Math.pow(HALF, 2) + Math.pow(PYRAMID_HEIGHT, 2));
+const targetFor = (letter: DreidelLetter) => -FACES.find(f => f.letter === letter)!.angle;
 
-  // Map letters to rotation angles (Y axis)
-  const getTargetRotation = (letter: DreidelLetter) => {
-    switch (letter) {
-      case 'נ': return 0;   // Front
-      case 'ג': return -90; // Right
-      case 'ה': return -180;// Back
-      case 'פ': return -270;// Left
-      default: return 0;
-    }
-  };
+const Dreidel: React.FC<DreidelProps> = ({ spinning, result, size = 64, idle = true, showcase = false }) => {
+  const [rotation, setRotation] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const rotationRef = useRef(0);
 
   useEffect(() => {
-    let animationFrame: number;
-
-    const animateSpin = () => {
-      absoluteRotationRef.current -= 25; 
-      setRotationY(absoluteRotationRef.current);
-      animationFrame = requestAnimationFrame(animateSpin);
-    };
-
     if (spinning) {
-      animateSpin();
+      // Wind up: many fast turns
+      const next = rotationRef.current - 360 * 7;
+      rotationRef.current = next;
+      setDuration(1.6);
+      setRotation(next);
     } else if (result) {
-      if (animationFrame) cancelAnimationFrame(animationFrame);
-
-      const current = absoluteRotationRef.current;
-      const targetRel = getTargetRotation(result);
-      
-      const remainder = current % 360; 
-      let diff = targetRel - remainder;
+      // Ease out and land exactly on the result face
+      const cur = rotationRef.current;
+      const rem = ((cur % 360) + 360) % 360; // 0..359 (positive)
+      const want = ((targetFor(result) % 360) + 360) % 360;
+      let diff = want - rem;
       if (diff > 0) diff -= 360;
-      const extraSpins = -720; // 2 full extra spins for effect
-
-      const finalRotation = current + diff + extraSpins;
-      
-      absoluteRotationRef.current = finalRotation;
-      setRotationY(finalRotation);
+      const next = cur + diff - 720;
+      rotationRef.current = next;
+      setDuration(1.6);
+      setRotation(next);
     }
-
-    return () => {
-      if (animationFrame) cancelAnimationFrame(animationFrame);
-    };
   }, [spinning, result]);
 
-  // --- Styles ---
+  const half = size / 2;
+  const tip = size * 0.8;
+  const triH = Math.sqrt(half * half + tip * tip);
+  const tilt = (Math.atan(half / tip) * 180) / Math.PI;
 
-  const cubeFaceStyle: React.CSSProperties = {
+  const face: React.CSSProperties = {
     position: 'absolute',
-    width: `${SIZE}px`,
-    height: `${SIZE}px`,
-    background: 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 50%, #1e3a8a 100%)', // Royal Blue Metal
-    border: '3px solid #FCD34D', // Gold Frame (slightly thinner)
-    boxSizing: 'border-box',
+    inset: 0,
+    width: size,
+    height: size,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    backfaceVisibility: 'visible', // Solid object
-    boxShadow: 'inset 0 0 15px rgba(0,0,0,0.5)', // Inner depth
-  };
-
-  const triangleFaceStyle: React.CSSProperties = {
-    position: 'absolute',
-    top: `${SIZE}px`, // Start right below the cube
-    left: 0,
-    width: `${SIZE}px`,
-    height: `${TRIANGLE_HEIGHT}px`,
-    background: 'linear-gradient(to bottom, #1e3a8a, #172554)',
-    clipPath: 'polygon(0 0, 100% 0, 50% 100%)', // Create triangle shape
-    transformOrigin: 'top center', // Hinge from top
-    backfaceVisibility: 'visible',
-    borderTop: '3px solid #FCD34D', // Gold line at connection
-  };
-
-  const letterStyle: React.CSSProperties = {
-    color: '#fbbf24', // Gold
-    fontSize: '32px', // Reduced font size
-    fontWeight: 'bold',
-    fontFamily: 'serif',
-    textShadow: '1px 1px 0 #78350f, -1px -1px 0 #fffbeb', // Embossed effect
-    transform: 'translateZ(2px)', // Pop out slightly
+    borderRadius: size * 0.08,
+    background: 'linear-gradient(145deg, #6d28d9 0%, #4c1d95 45%, #2e1065 100%)',
+    boxShadow: 'inset 0 0 0 2px #fcd34d, inset 0 0 18px rgba(0,0,0,0.55)',
+    backfaceVisibility: 'hidden',
   };
 
   return (
-    <div className="relative w-40 h-52 flex items-center justify-center" style={{ perspective: '800px' }}>
+    <div className="relative flex items-center justify-center" style={{ width: size * 1.8, height: size * 2.5, perspective: 700 }}>
       <motion.div
-        animate={{ 
-            rotateY: rotationY,
-            rotateX: spinning ? -5 : -10, // Slight tilt forward
-            rotateZ: spinning ? [0, 2, -2, 0] : 0, // Wobble
-            y: (!spinning && !result) ? [0, -10, 0] : 0 
+        className="relative"
+        style={{ width: size, height: size, transformStyle: 'preserve-3d', marginTop: -size * 0.3 }}
+        animate={{
+          rotateY: showcase ? [0, -360] : rotation,
+          rotateX: -14,
+          rotateZ: spinning ? [0, 5, -5, 0] : 0,
+          y: !spinning && !result && idle ? [0, -size * 0.12, 0] : 0,
         }}
-        transition={spinning 
-            ? { rotateZ: { duration: 0.2, repeat: Infinity } } 
-            : (result 
-                ? { rotateY: { duration: 2.5, ease: [0.15, 0.85, 0.35, 1] } } 
-                : { y: { duration: 3, repeat: Infinity, ease: "easeInOut" } } 
-              )
-        }
-        className="relative transform-style-3d" 
-        style={{ width: SIZE, height: SIZE, transformStyle: 'preserve-3d' }}
+        transition={{
+          rotateY: showcase ? { duration: 9, repeat: Infinity, ease: 'linear' } : { duration, ease: spinning ? [0.4, 0, 0.8, 0.6] : [0.1, 0.8, 0.25, 1] },
+          rotateZ: spinning ? { duration: 0.18, repeat: Infinity } : { duration: 0.4 },
+          y: { duration: 2.6, repeat: Infinity, ease: 'easeInOut' },
+          rotateX: { duration: 0.4 },
+        }}
       >
-        {/* --- HANDLE --- */}
-        <div className="absolute top-0 left-1/2 w-4 h-16 bg-gradient-to-r from-yellow-600 via-yellow-300 to-yellow-600 rounded-t-lg"
-             style={{ transform: `translateY(-55px) translateX(-50%)`, boxShadow: '1px 1px 4px rgba(0,0,0,0.3)' }}>
-             {/* Handle Top Ring */}
-             <div className="absolute top-2 w-full h-1.5 bg-yellow-700 opacity-50"></div>
-        </div>
-        
-        {/* --- TOP LID --- */}
-        <div style={{
-            position: 'absolute',
-            width: SIZE, height: SIZE,
-            background: 'radial-gradient(circle, #FCD34D 20%, #1e3a8a 80%)',
-            transform: `rotateX(90deg) translateZ(${HALF}px)`,
-            border: '3px solid #FCD34D'
-        }}></div>
-
-        {/* --- CUBE SIDES (With Letters) --- */}
-        {/* Front (Nun) */}
-        <div style={{ ...cubeFaceStyle, transform: `rotateY(0deg) translateZ(${HALF}px)` }}>
-          <span style={letterStyle}>נ</span>
-          {/* Reflection Glint */}
-          <div className="absolute top-0 left-0 w-full h-1/2 bg-gradient-to-b from-white/20 to-transparent"></div>
-        </div>
-
-        {/* Right (Gimel) */}
-        <div style={{ ...cubeFaceStyle, transform: `rotateY(90deg) translateZ(${HALF}px)` }}>
-          <span style={letterStyle}>ג</span>
-          <div className="absolute top-0 left-0 w-full h-1/2 bg-gradient-to-b from-white/20 to-transparent"></div>
-        </div>
-
-        {/* Back (Hay) */}
-        <div style={{ ...cubeFaceStyle, transform: `rotateY(180deg) translateZ(${HALF}px)` }}>
-          <span style={letterStyle}>ה</span>
-          <div className="absolute top-0 left-0 w-full h-1/2 bg-gradient-to-b from-white/20 to-transparent"></div>
-        </div>
-
-        {/* Left (Pe) */}
-        <div style={{ ...cubeFaceStyle, transform: `rotateY(-90deg) translateZ(${HALF}px)` }}>
-          <span style={letterStyle}>פ</span>
-          <div className="absolute top-0 left-0 w-full h-1/2 bg-gradient-to-b from-white/20 to-transparent"></div>
-        </div>
-
-        {/* --- BOTTOM PYRAMID (Solid Triangles) --- */}
-        
-        {/* Front Triangle */}
-        <div style={{ 
-            ...triangleFaceStyle, 
-            transform: `rotateY(0deg) translateZ(${HALF}px) rotateX(-${TILT_ANGLE}deg)` 
-        }}>
-            {/* Fake Gold Edge (Right) */}
-            <div className="absolute top-0 right-[25%] h-full w-[1.5px] bg-yellow-400/50 transform skew-x-12 origin-top"></div>
-        </div>
-
-        {/* Right Triangle */}
-        <div style={{ 
-            ...triangleFaceStyle, 
-            transform: `rotateY(90deg) translateZ(${HALF}px) rotateX(-${TILT_ANGLE}deg)` 
-        }}></div>
-
-        {/* Back Triangle */}
-        <div style={{ 
-            ...triangleFaceStyle, 
-            transform: `rotateY(180deg) translateZ(${HALF}px) rotateX(-${TILT_ANGLE}deg)` 
-        }}></div>
-
-        {/* Left Triangle */}
-        <div style={{ 
-            ...triangleFaceStyle, 
-            transform: `rotateY(-90deg) translateZ(${HALF}px) rotateX(-${TILT_ANGLE}deg)` 
-        }}></div>
-
-        {/* Tip (Cover the point) */}
-        <div className="absolute w-1.5 h-1.5 bg-yellow-400 rounded-full blur-[1px]"
-             style={{ 
-                 top: SIZE + PYRAMID_HEIGHT - 2, 
-                 left: HALF - 0.75, 
-                 transform: 'translateZ(0)' 
-             }}></div>
-
+        {/* Handle (two crossed planes so it keeps its volume while turning) */}
+        {[0, 90].map(a => (
+          <div
+            key={a}
+            className="absolute left-1/2 top-0 rounded-t-full"
+            style={{
+              width: size * 0.2,
+              height: size * 0.62,
+              marginLeft: -size * 0.1,
+              transform: `translateY(${-size * 0.55}px) rotateY(${a}deg)`,
+              background: 'linear-gradient(90deg, #a16207, #fde68a 45%, #ca8a04)',
+            }}
+          />
+        ))}
+        {/* Lid */}
+        <div
+          style={{
+            position: 'absolute', width: size, height: size,
+            transform: `rotateX(90deg) translateZ(${half}px)`,
+            background: 'radial-gradient(circle, #fde68a 0 18%, #7c3aed 22%, #3b0764 100%)',
+            boxShadow: 'inset 0 0 0 2px #fcd34d',
+          }}
+        />
+        {/* Letter faces */}
+        {FACES.map(f => (
+          <div key={f.letter} style={{ ...face, transform: `rotateY(${f.angle}deg) translateZ(${half}px)` }}>
+            <span
+              style={{
+                fontSize: size * 0.56,
+                fontWeight: 900,
+                fontFamily: '"Frank Ruhl Libre", serif',
+                background: 'linear-gradient(180deg, #fffbeb 0%, #fcd34d 50%, #b45309 100%)',
+                WebkitBackgroundClip: 'text',
+                color: 'transparent',
+                filter: 'drop-shadow(0 1px 0 rgba(0,0,0,.5))',
+                lineHeight: 1,
+              }}
+            >
+              {f.letter}
+            </span>
+            <div className="absolute inset-x-0 top-0 h-1/2 rounded-t-[inherit] bg-gradient-to-b from-white/25 to-transparent" />
+          </div>
+        ))}
+        {/* Pyramid tip */}
+        {FACES.map(f => (
+          <div
+            key={`t-${f.letter}`}
+            style={{
+              position: 'absolute', top: size, left: 0, width: size, height: triH,
+              transformOrigin: 'top center',
+              transform: `rotateY(${f.angle}deg) translateZ(${half}px) rotateX(-${tilt}deg)`,
+              clipPath: 'polygon(0 0, 100% 0, 50% 100%)',
+              background: 'linear-gradient(180deg, #5b21b6, #1e0a3c)',
+              borderTop: '2px solid #fcd34d',
+            }}
+          />
+        ))}
       </motion.div>
-
-      {/* Shadow */}
-      <div className={`absolute -bottom-8 w-20 h-5 bg-black/40 rounded-[100%] blur-md transition-all duration-300 ${spinning ? 'scale-125 opacity-40' : 'scale-100 opacity-60'}`} 
-           style={{ transform: 'rotateX(60deg)' }}></div>
+      {/* Floor glow / shadow */}
+      <div
+        className={`absolute rounded-[100%] blur-md transition-all duration-300 ${spinning ? 'scale-125 opacity-50' : 'opacity-70'}`}
+        style={{ bottom: size * 0.1, width: size * 1.1, height: size * 0.22, background: 'radial-gradient(closest-side, rgba(250,204,21,.45), transparent)' }}
+      />
     </div>
   );
 };

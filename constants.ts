@@ -1,172 +1,157 @@
-import { GameNode, DreidelLetter, Difficulty } from './types';
+import { GameNode, DreidelLetter, Difficulty, Bonus } from './types';
 
 export const PLAYER_COLORS = [
-  { name: 'כחול', tailwind: 'bg-blue-600', border: 'border-blue-700', text: 'text-blue-400', glow: 'shadow-[0_0_20px_rgba(37,99,235,0.6)]' },
-  { name: 'אדום', tailwind: 'bg-red-600', border: 'border-red-700', text: 'text-red-400', glow: 'shadow-[0_0_20px_rgba(220,38,38,0.6)]' },
-  { name: 'ירוק', tailwind: 'bg-emerald-600', border: 'border-emerald-700', text: 'text-emerald-400', glow: 'shadow-[0_0_20px_rgba(5,150,105,0.6)]' },
-  { name: 'צהוב', tailwind: 'bg-yellow-500', border: 'border-yellow-600', text: 'text-yellow-400', glow: 'shadow-[0_0_20px_rgba(234,179,8,0.6)]' },
+  { name: 'תכלת', hex: '#38bdf8', glow: 'rgba(56,189,248,0.65)', grad: 'from-sky-400 to-blue-600' },
+  { name: 'ורוד', hex: '#f472b6', glow: 'rgba(244,114,182,0.65)', grad: 'from-pink-400 to-fuchsia-600' },
+  { name: 'ירוק', hex: '#34d399', glow: 'rgba(52,211,153,0.65)', grad: 'from-emerald-300 to-teal-600' },
+  { name: 'כתום', hex: '#fb923c', glow: 'rgba(251,146,60,0.65)', grad: 'from-amber-300 to-orange-600' },
 ];
+
+export const BOT_NAMES = ['סביבוט', 'רובו-מכבי', 'בוט-סופגן', 'שמשוט'];
+
+export const REROLL_COST = 2;
+
+export const BONUS_INFO: Record<Exclude<Bonus, null>, { emoji: string; label: string }> = {
+  GELT: { emoji: '🪙', label: 'דמי חנוכה: +1 מטבע' },
+  JAR: { emoji: '🏺', label: 'פך שמן: +3 מטבעות (חד פעמי)' },
+  SUFGANIYA: { emoji: '🍩', label: 'סופגנייה: תור נוסף!' },
+};
 
 const LETTERS: DreidelLetter[] = ['נ', 'ג', 'ה', 'פ'];
 
-const getRandomLetter = (): DreidelLetter => LETTERS[Math.floor(Math.random() * LETTERS.length)];
+const rand = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+const shuffle = <T,>(arr: T[]): T[] => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
 
-// Helper to create bidirectional connection
+const node = (id: number, x: number, y: number, letter: GameNode['letter'] = rand(LETTERS)): GameNode => ({
+  id, x, y, letter, connections: [], bonus: null,
+});
+
 const connect = (nodes: GameNode[], id1: number, id2: number) => {
-  const n1 = nodes.find(n => n.id === id1);
-  const n2 = nodes.find(n => n.id === id2);
-  if (n1 && n2) {
-    if (!n1.connections.includes(id2)) n1.connections.push(id2);
-    if (!n2.connections.includes(id1)) n2.connections.push(id1);
+  const n1 = nodes[id1];
+  const n2 = nodes[id2];
+  if (!n1.connections.includes(id2)) n1.connections.push(id2);
+  if (!n2.connections.includes(id1)) n2.connections.push(id1);
+};
+
+// Shortest number of steps from every node to the menorah (ignores letters)
+export const distancesToEnd = (maze: GameNode[]): Map<number, number> => {
+  const end = maze.find(n => n.letter === 'END')!;
+  const dist = new Map<number, number>([[end.id, 0]]);
+  const queue = [end.id];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const nb of maze[cur].connections) {
+      if (!dist.has(nb)) {
+        dist.set(nb, dist.get(cur)! + 1);
+        queue.push(nb);
+      }
+    }
+  }
+  return dist;
+};
+
+// Re-letter nodes so the forward options from each node are as varied as possible,
+// which cuts down on frustrating "nowhere to go" turns.
+const diversifyLetters = (nodes: GameNode[]) => {
+  const dist = distancesToEnd(nodes);
+  const forward = (n: GameNode) =>
+    n.connections.filter(c => dist.get(c)! < dist.get(n.id)! && nodes[c].letter !== 'END');
+
+  const duplicates = () =>
+    nodes.reduce((sum, n) => {
+      const letters = forward(n).map(c => nodes[c].letter);
+      return sum + letters.length - new Set(letters).size;
+    }, 0);
+
+  let score = duplicates();
+  for (let i = 0; i < 400 && score > 0; i++) {
+    const target = rand(nodes.filter(n => n.letter !== 'START' && n.letter !== 'END'));
+    const prev = target.letter;
+    target.letter = rand(LETTERS.filter(l => l !== prev));
+    const next = duplicates();
+    if (next <= score) score = next;
+    else target.letter = prev;
   }
 };
 
+const placeBonuses = (nodes: GameNode[], gelt: number, jars: number, sufganiyot: number) => {
+  const playable = shuffle(nodes.filter(n => n.letter !== 'START' && n.letter !== 'END'));
+  let i = 0;
+  for (let k = 0; k < sufganiyot; k++) playable[i++].bonus = 'SUFGANIYA';
+  for (let k = 0; k < jars; k++) playable[i++].bonus = 'JAR';
+  for (let k = 0; k < gelt; k++) playable[i++].bonus = 'GELT';
+};
+
 export const generateMaze = (difficulty: Difficulty): GameNode[] => {
-  const variant = Math.random() > 0.5 ? 1 : 2; 
   let nodes: GameNode[] = [];
-  let id = 0;
+  const jitter = () => (Math.random() - 0.5) * 6;
 
   if (difficulty === 'EASY') {
-      // EASY: Lots of forward options, hard to get stuck.
-      // 3 Columns of play
-      nodes = [
-          { id: id++, x: 5, y: 50, letter: 'START', connections: [] },
-          
-          // Column 1
-          { id: id++, x: 25, y: 20, letter: getRandomLetter(), connections: [] },
-          { id: id++, x: 25, y: 50, letter: getRandomLetter(), connections: [] },
-          { id: id++, x: 25, y: 80, letter: getRandomLetter(), connections: [] },
-
-          // Column 2
-          { id: id++, x: 50, y: 20, letter: getRandomLetter(), connections: [] },
-          { id: id++, x: 50, y: 50, letter: getRandomLetter(), connections: [] },
-          { id: id++, x: 50, y: 80, letter: getRandomLetter(), connections: [] },
-
-          // Column 3
-          { id: id++, x: 75, y: 35, letter: getRandomLetter(), connections: [] },
-          { id: id++, x: 75, y: 65, letter: getRandomLetter(), connections: [] },
-
-          { id: id++, x: 95, y: 50, letter: 'END', connections: [] },
-      ];
-
-      // Highly connected mesh
-      connect(nodes, 0, 1); connect(nodes, 0, 2); connect(nodes, 0, 3);
-      
-      // Vertical connectors (easy to switch lanes)
-      connect(nodes, 1, 2); connect(nodes, 2, 3);
-      connect(nodes, 4, 5); connect(nodes, 5, 6);
-
-      // Forward connectors (Cross linking)
-      connect(nodes, 1, 4); connect(nodes, 1, 5);
-      connect(nodes, 2, 4); connect(nodes, 2, 5); connect(nodes, 2, 6);
-      connect(nodes, 3, 5); connect(nodes, 3, 6);
-
-      connect(nodes, 4, 7); connect(nodes, 5, 7); connect(nodes, 5, 8); connect(nodes, 6, 8);
-      
-      connect(nodes, 7, 9); connect(nodes, 8, 9);
-
-  } else if (difficulty === 'MEDIUM') {
-      // MEDIUM: Zig zags and diamonds.
-      nodes = [
-        { id: id++, x: 5, y: 50, letter: 'START', connections: [] },
-        
-        // Ring 1
-        { id: id++, x: 20, y: 25, letter: getRandomLetter(), connections: [] },
-        { id: id++, x: 20, y: 75, letter: getRandomLetter(), connections: [] },
-        
-        // Hub 1
-        { id: id++, x: 35, y: 50, letter: getRandomLetter(), connections: [] },
-
-        // Ring 2 (Wider)
-        { id: id++, x: 50, y: 15, letter: getRandomLetter(), connections: [] },
-        { id: id++, x: 50, y: 85, letter: getRandomLetter(), connections: [] },
-        
-        // Hub 2
-        { id: id++, x: 65, y: 50, letter: getRandomLetter(), connections: [] },
-
-        // Final Approach
-        { id: id++, x: 80, y: 30, letter: getRandomLetter(), connections: [] },
-        { id: id++, x: 80, y: 70, letter: getRandomLetter(), connections: [] },
-
-        { id: id++, x: 95, y: 50, letter: 'END', connections: [] },
-      ];
-
-      connect(nodes, 0, 1); connect(nodes, 0, 2);
-      
-      // Ring 1 to Hub 1
-      connect(nodes, 1, 3); connect(nodes, 2, 3);
-      // But also cross connect vertical
-      connect(nodes, 1, 2);
-
-      // Hub 1 to Ring 2
-      connect(nodes, 3, 4); connect(nodes, 3, 5);
-
-      // Ring 2 to Hub 2
-      connect(nodes, 4, 6); connect(nodes, 5, 6);
-      // Outer ring direct path (skip hub)
-      connect(nodes, 4, 7); connect(nodes, 5, 8);
-
-      // Hub 2 to Final
-      connect(nodes, 6, 7); connect(nodes, 6, 8);
-
-      // Final to End
-      connect(nodes, 7, 9); connect(nodes, 8, 9);
-
-  } else {
-    // HARD: Dense web, basically a grid with diagonals.
-    // 4x3 Grid roughly
     nodes = [
-        { id: id++, x: 5, y: 50, letter: 'START', connections: [] },
+      node(0, 4, 50, 'START'),
+      node(1, 24, 18 + jitter()), node(2, 24, 50), node(3, 24, 82 + jitter()),
+      node(4, 48, 18 + jitter()), node(5, 48, 50), node(6, 48, 82 + jitter()),
+      node(7, 72, 32), node(8, 72, 68),
+      node(9, 96, 50, 'END'),
     ];
-
-    // Create 3 columns of 4 nodes
-    const cols = 3;
+    [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3], [4, 5], [5, 6],
+     [1, 4], [1, 5], [2, 4], [2, 5], [2, 6], [3, 5], [3, 6],
+     [4, 7], [5, 7], [5, 8], [6, 8], [7, 8], [7, 9], [8, 9]].forEach(([a, b]) => connect(nodes, a, b));
+    diversifyLetters(nodes);
+    placeBonuses(nodes, 3, 1, 1);
+  } else if (difficulty === 'MEDIUM') {
+    nodes = [
+      node(0, 4, 50, 'START'),
+      node(1, 18, 22), node(2, 18, 78),
+      node(3, 33, 50),
+      node(4, 46, 12), node(5, 46, 88),
+      node(6, 58, 50),
+      node(7, 70, 22), node(8, 70, 78),
+      node(9, 84, 38), node(10, 84, 62),
+      node(11, 97, 50, 'END'),
+    ];
+    [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3], [3, 4], [3, 5], [1, 4], [2, 5],
+     [4, 6], [5, 6], [4, 7], [5, 8], [6, 7], [6, 8],
+     [7, 9], [8, 10], [9, 10], [6, 9], [6, 10], [9, 11], [10, 11]].forEach(([a, b]) => connect(nodes, a, b));
+    diversifyLetters(nodes);
+    placeBonuses(nodes, 4, 1, 2);
+  } else {
+    nodes = [node(0, 3, 50, 'START')];
+    const cols = 4;
     const rows = 4;
-    const gridStartId = 1;
-
     for (let c = 0; c < cols; c++) {
-        for (let r = 0; r < rows; r++) {
-            nodes.push({
-                id: id++,
-                x: 20 + (c * 20),
-                y: 15 + (r * 23), // Spread vertically
-                letter: getRandomLetter(),
-                connections: []
-            });
-        }
+      for (let r = 0; r < rows; r++) {
+        nodes.push(node(nodes.length, 17 + c * 19, 12 + r * 25.3 + (c % 2 ? 5 : -5) * (r === 0 || r === rows - 1 ? 0 : 1)));
+      }
     }
-    
-    nodes.push({ id: id++, x: 95, y: 50, letter: 'END', connections: [] });
-    const endId = id - 1;
+    const endId = nodes.length;
+    nodes.push(node(endId, 97, 50, 'END'));
+    const at = (c: number, r: number) => 1 + c * rows + r;
 
-    // Connect Start to Col 0
-    for(let r=0; r<rows; r++) connect(nodes, 0, gridStartId + r);
-
-    // Connect Grid Internals
+    for (let r = 0; r < rows; r++) connect(nodes, 0, at(0, r));
     for (let c = 0; c < cols; c++) {
-        for (let r = 0; r < rows; r++) {
-            const currentId = gridStartId + (c * rows) + r;
-
-            // Connect Down (Vertical)
-            if (r < rows - 1) {
-                connect(nodes, currentId, currentId + 1);
-            }
-
-            // Connect Right (Horizontal & Diagonal)
-            if (c < cols - 1) {
-                const rightId = gridStartId + ((c + 1) * rows) + r;
-                connect(nodes, currentId, rightId);
-                
-                // Diagonals for max movement options
-                if (r > 0) connect(nodes, currentId, rightId - 1); // Diagonal Up-Right
-                if (r < rows - 1) connect(nodes, currentId, rightId + 1); // Diagonal Down-Right
-            }
+      for (let r = 0; r < rows; r++) {
+        if (r < rows - 1) connect(nodes, at(c, r), at(c, r + 1));
+        if (c < cols - 1) {
+          connect(nodes, at(c, r), at(c + 1, r));
+          // Fewer diagonals than before → real choices and real dead-ends
+          if (r < rows - 1 && Math.random() < 0.5) connect(nodes, at(c, r), at(c + 1, r + 1));
+          else if (r > 0 && Math.random() < 0.5) connect(nodes, at(c, r), at(c + 1, r - 1));
         }
+      }
     }
-
-    // Connect Last Col to End
-    const lastColStart = gridStartId + ((cols - 1) * rows);
-    for(let r=0; r<rows; r++) connect(nodes, lastColStart + r, endId);
+    // Only the middle two lanes reach the menorah
+    connect(nodes, at(cols - 1, 1), endId);
+    connect(nodes, at(cols - 1, 2), endId);
+    diversifyLetters(nodes);
+    placeBonuses(nodes, 5, 2, 2);
   }
 
   return nodes;
