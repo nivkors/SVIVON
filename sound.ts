@@ -44,6 +44,11 @@ export const sound = {
     }
     vibrate(20);
   },
+  turn() {
+    if (muted) return;
+    tone(587, 0, 0.12, 'triangle', 0.09);
+    tone(880, 0.1, 0.22, 'triangle', 0.09);
+  },
   click() {
     if (!muted) tone(660, 0, 0.06, 'triangle', 0.08);
   },

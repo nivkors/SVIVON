@@ -20,6 +20,7 @@ const PlayerBar: React.FC<{ players: Player[]; currentId: number }> = ({ players
             {p.isBot ? '🤖' : p.name.charAt(0)}
           </div>
           <span className="text-xs md:text-sm font-bold text-white max-w-[5.5rem] truncate">{p.name}</span>
+          {active && <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full text-slate-950" style={{ background: c.hex }}>בתור</span>}
           <motion.span key={p.coins} initial={{ scale: 1.6 }} animate={{ scale: 1 }} className="text-xs font-bold text-amber-300 tabular-nums">
             🪙{p.coins}
           </motion.span>

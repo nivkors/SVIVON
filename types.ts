@@ -56,4 +56,5 @@ export interface GameState {
   winner: Player | null;
   event: GameEvent | null;
   round: number;
+  turn: number; // increments every time a turn starts (incl. extra turns)
 }

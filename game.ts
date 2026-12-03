@@ -26,6 +26,7 @@ export const INITIAL_STATE: GameState = {
   winner: null,
   event: null,
   round: 1,
+  turn: 0,
 };
 
 let eventId = 0;
@@ -95,6 +96,7 @@ const startState = (players: Player[], difficulty: Difficulty, inputMethod: Inpu
   maze: generateMaze(difficulty),
   players,
   round,
+  turn: 1,
   event: ev('🎲', `${players[0].name} מתחיל/ה!`),
 });
 
@@ -212,6 +214,7 @@ export const reducer = (state: GameState, action: Action): GameState => {
         lastSpinResult: null,
         validNextNodes: [],
         extraTurn: false,
+        turn: state.turn + 1,
         event: sameAgain ? ev('🍩', `${next.name} – עוד תור!`, 'good') : state.event,
       };
     }

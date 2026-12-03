@@ -29,7 +29,30 @@ const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSki
   else if (phase === 'NOMOVE') hint = canReroll ? 'לנסות שוב תמורת מטבעות?' : 'התור עובר...';
 
   return (
-    <div className="glass-strong rounded-t-[2rem] md:rounded-[2rem] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-4 w-full max-w-3xl mx-auto">
+    <motion.div
+      animate={{ borderColor: color.hex, boxShadow: `0 -8px 40px -6px ${color.glow}` }}
+      transition={{ duration: 0.5 }}
+      className="glass-strong border-2! rounded-t-[2rem] md:rounded-[2rem] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-4 w-full max-w-3xl mx-auto"
+    >
+      {/* Whose turn – big and unmistakable */}
+      <motion.div
+        key={`${state.turn}`}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="flex items-center gap-2.5 mb-2"
+      >
+        <div
+          className={`w-9 h-9 shrink-0 rounded-full bg-gradient-to-br ${color.grad} grid place-items-center font-bold text-white ring-2 ring-white`}
+          style={{ boxShadow: `0 0 16px ${color.glow}` }}
+        >
+          {player.isBot ? '🤖' : player.name.charAt(0)}
+        </div>
+        <div className="text-xl md:text-2xl font-black leading-tight min-w-0">
+          <span className="text-white/70 text-base md:text-lg font-bold">התור של </span>
+          <span style={{ color: color.hex, textShadow: `0 0 18px ${color.glow}` }}>{player.name}</span>
+        </div>
+      </motion.div>
+
       <div className="flex items-center gap-3 md:gap-5">
         {/* Dreidel / result */}
         <div className="shrink-0 -my-6 md:-my-5" style={{ width: 92 }}>
@@ -68,7 +91,7 @@ const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSki
                 exit={{ opacity: 0, y: -8 }}
                 className={`text-sm md:text-base font-bold leading-snug ${event?.tone === 'good' ? 'text-amber-200' : event?.tone === 'bad' ? 'text-rose-300' : 'text-white'}`}
               >
-                {event ? `${event.emoji} ${event.text}` : <span style={{ color: color.hex }}>התור של {player.name}</span>}
+                {event ? `${event.emoji} ${event.text}` : '🎲 מוכנים?'}
               </motion.div>
             </AnimatePresence>
             <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-1.5">
@@ -85,10 +108,11 @@ const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSki
                 animate={{ scale: 1, opacity: 1 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={onSpin}
-                className="btn-primary flex-1 py-3 text-lg"
+                className="btn-primary flex-1 py-3 text-lg min-w-0"
+                style={{ background: `linear-gradient(180deg, #fff 0%, ${color.hex} 60%)`, boxShadow: `0 10px 30px -8px ${color.glow}, inset 0 -3px 0 rgba(0,0,0,.25)` }}
               >
-                <RotateCw size={20} />
-                סובב סביבון
+                <RotateCw size={20} className="shrink-0" />
+                <span className="truncate">{player.name}, סובב/י!</span>
               </motion.button>
             )}
 
@@ -126,7 +150,7 @@ const ControlDock: React.FC<Props> = ({ state, onSpin, onManual, onReroll, onSki
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 };
 

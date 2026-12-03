@@ -1,5 +1,5 @@
 import React, { useEffect, useReducer, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Home, Volume2, VolumeX } from 'lucide-react';
 import { Difficulty, InputMethod, PlayerConfig } from './types';
 import { reducer, INITIAL_STATE, randomLetter, pickBotMove } from './game';
@@ -9,6 +9,8 @@ import GameBoard from './components/GameBoard';
 import ControlDock from './components/ControlDock';
 import PlayerBar from './components/PlayerBar';
 import WinScreen from './components/WinScreen';
+import TurnBanner from './components/TurnBanner';
+import { PLAYER_COLORS } from './constants';
 
 const WhatsAppIcon = () => (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" className="text-[#25D366]">
@@ -39,6 +41,19 @@ const App: React.FC = () => {
   const { phase } = state;
   const player = state.players[state.currentPlayerIndex];
   const playing = phase !== 'SETUP';
+  const color = player ? PLAYER_COLORS[player.colorIndex] : null;
+
+  // Announce every new turn with a big banner
+  const [banner, setBanner] = useState<{ turn: number; extra: boolean } | null>(null);
+  useEffect(() => {
+    if (!playing || !state.turn) return;
+    const extra = state.event?.emoji === '🍩';
+    setBanner({ turn: state.turn, extra });
+    sound.turn();
+    const t = window.setTimeout(() => setBanner(null), player?.isBot ? 1000 : 1400);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.turn, state.round, playing]);
 
   // ---- Phase machine timers ----
   useEffect(() => {
@@ -51,7 +66,7 @@ const App: React.FC = () => {
       case 'SETTLING': after(SETTLE_MS, () => dispatch({ type: 'RESOLVE' })); break;
       case 'LANDED': after(LAND_MS, () => dispatch({ type: 'NEXT_TURN' })); break;
       case 'IDLE':
-        if (player?.isBot) after(BOT_THINK_MS, () => dispatch({ type: 'SPIN', result: randomLetter() }));
+        if (player?.isBot) after(BOT_THINK_MS + 900, () => dispatch({ type: 'SPIN', result: randomLetter() }));
         break;
       case 'CHOOSE':
         if (player?.isBot) after(BOT_THINK_MS, () => dispatch({ type: 'MOVE', nodeId: pickBotMove(state) }));
@@ -106,6 +121,12 @@ const App: React.FC = () => {
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden flex flex-col">
       <Backdrop />
+      {playing && color && (
+        <div
+          className="pointer-events-none absolute inset-0 transition-[background] duration-700"
+          style={{ background: `radial-gradient(ellipse at bottom, ${color.glow.replace('.65', '.28')}, transparent 60%)` }}
+        />
+      )}
 
       {!playing ? (
           <main className="relative z-10 flex-1 overflow-y-auto flex flex-col">
@@ -158,6 +179,10 @@ const App: React.FC = () => {
                 />
               )}
             </div>
+
+            <AnimatePresence>
+              {banner && player && phase !== 'FINISHED' && <TurnBanner key={banner.turn} player={player} extra={banner.extra} />}
+            </AnimatePresence>
 
             {phase === 'FINISHED' && state.winner && (
               <WinScreen winner={state.winner} players={state.players} onRematch={() => dispatch({ type: 'REMATCH' })} onHome={goHome} />
